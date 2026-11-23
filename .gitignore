@@ -30,3 +30,18 @@ metals.sbt
 .idea
 .idea_modules
 /.worksheet/
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# IntelliJ module files
+*.iml
+
+# sbt generated project files
+project/project/
+
+.run/
