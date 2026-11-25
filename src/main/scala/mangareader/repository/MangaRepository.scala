@@ -1,5 +1,10 @@
+package mangareader.repository
+
+import mangareader.models.Manga
 import org.typelevel.doobie.*
 import org.typelevel.doobie.implicits.*
+
+import mangareader.models.Chapter
 
 object MangaRepository {
   val findAll: ConnectionIO[List[Manga]] =

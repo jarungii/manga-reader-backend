@@ -1,3 +1,5 @@
+package mangareader.database
+
 import cats.effect.{IO, Resource}
 import com.zaxxer.hikari.HikariConfig
 import org.typelevel.doobie.hikari.HikariTransactor

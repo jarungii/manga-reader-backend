@@ -1,11 +1,23 @@
+package mangareader.storage
+
 import cats.effect.IO
 import fs2.Stream
-import fs2.io.file.{Files, Path}
-import fs2.io.file.{Flag, Flags}
+import fs2.io.file.{Files, Flag, Flags, Path}
 
 import java.nio.file.Path as JPath
 
 class FileStorage(storageRoot: JPath) {
+  def delete(storageKey: String): IO[Unit] = {
+    val filePath = root.resolve(storageKey)
+      .normalize()
+
+    if (!filePath.startsWith(root))
+      IO.raiseError(new IllegalArgumentException("Invalid storage key"))
+    else
+      Files[IO]
+        .deleteIfExists(Path.fromNioPath(filePath))
+        .map(_ => ())
+  }
 
   private val root = storageRoot
     .toAbsolutePath

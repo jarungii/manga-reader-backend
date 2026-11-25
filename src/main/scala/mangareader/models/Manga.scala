@@ -1,3 +1,5 @@
+package mangareader.models
+
 import io.circe.Encoder
 import io.circe.generic.semiauto.deriveEncoder
 

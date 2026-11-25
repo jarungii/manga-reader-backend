@@ -1,3 +1,5 @@
+package mangareader.requests
+
 import io.circe.Decoder
 import io.circe.generic.semiauto.deriveDecoder
 import org.postgresql.util.PSQLException

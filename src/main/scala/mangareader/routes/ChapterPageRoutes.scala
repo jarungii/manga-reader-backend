@@ -1,0 +1,118 @@
+package mangareader.routes
+
+import cats.effect.IO
+import io.circe.syntax.*
+import mangareader.repository.{ChapterPageRepository, ChapterRepository}
+import mangareader.storage.FileStorage
+import org.http4s.{EntityDecoder, Header, HttpRoutes, Response, Status}
+import org.http4s.circe.*
+import org.http4s.dsl.io.*
+import org.typelevel.ci.CIString
+import org.typelevel.doobie.hikari.HikariTransactor
+import org.typelevel.doobie.implicits.*
+
+object ChapterPageRoutes {
+  def routes(xa: HikariTransactor[IO], storage: FileStorage): HttpRoutes[IO] = HttpRoutes
+    .of[IO] {
+      case GET -> Root / "api" / "manga" / LongVar(mangaId) /
+        "chapters" / LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
+        ChapterPageRepository
+          .findByChapterAndNumber(mangaId, chapterId, pageNumber)
+          .transact(xa)
+          .flatMap {
+            case None =>
+              NotFound("Page not found")
+
+            case Some(page) =>
+              val response = Response[IO](status = Status
+                .Ok)
+                .withBodyStream(storage.read(page
+                  .storageKey))
+                .putHeaders(
+                  Header.Raw(
+                    CIString("Content-Type"),
+                    page
+                      .contentType
+                  )
+                )
+
+              IO.pure(response)
+          }
+
+      case GET -> Root / "api" / "manga" /
+        LongVar(mangaId) / "chapters" / LongVar(chapterId) / "pages" =>
+        ChapterPageRepository
+          .findPageNumbers(mangaId, chapterId)
+          .transact(xa)
+          .flatMap(pages => Ok(pages
+            .asJson))
+        
+      case request@POST -> Root / "api" / "manga" /
+        LongVar(mangaId) / "chapters" /
+        LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
+
+        if (pageNumber <= 0)
+          BadRequest("Page number must be positive")
+        else
+          EntityDecoder.mixedMultipartResource[IO]()
+            .use { decoder =>
+              request.decodeWith(decoder, strict = true) { multipart =>
+                multipart.parts
+                  .find(_.name
+                    .contains("file")) match {
+                  case None =>
+                    BadRequest("File is missing")
+
+                  case Some(filePart) =>
+                    val storageKey = s"$mangaId/$chapterId/$pageNumber.jpg"
+
+                    ChapterRepository
+                      .findByIdAndMangaId(chapterId, mangaId)
+                      .transact(xa)
+                      .flatMap {
+                        case None =>
+                          NotFound("Chapter not found")
+
+                        case Some(_) =>
+                          for {
+                            _ <- storage.write(storageKey, filePart
+                              .body)
+
+                            _ <- (
+                              for {
+                                size <- storage.size(storageKey)
+
+                                _ <- ChapterPageRepository
+                                  .insert(
+                                    chapterId,
+                                    pageNumber,
+                                    storageKey,
+                                    "image/jpeg",
+                                    size
+                                  )
+                                  .transact(xa)
+
+                              } yield ()
+                              ).handleErrorWith { originalError =>
+                              storage.delete(storageKey)
+                                .attempt
+                                .flatMap {
+                                  case Right(_) =>
+                                    IO.raiseError[Unit](originalError)
+
+                                  case Left(deleteError) =>
+                                    IO.delay(originalError.addSuppressed(deleteError))
+                                      .flatMap(_ => IO.raiseError[Unit](originalError))
+                                }
+                            }
+
+                            response <- Created()
+                          } yield response
+                      }
+                }
+              }
+            }
+
+    }
+
+}

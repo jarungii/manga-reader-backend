@@ -1,5 +1,9 @@
+package mangareader.repository
+
+import mangareader.models.ChapterPage
 import org.typelevel.doobie.*
 import org.typelevel.doobie.implicits.*
+
 
 object ChapterPageRepository {
   def insert(

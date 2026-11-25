@@ -1,3 +1,6 @@
+package mangareader.repository
+
+import mangareader.models.Chapter
 import org.typelevel.doobie.*
 import org.typelevel.doobie.implicits.*
 

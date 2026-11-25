@@ -1,5 +1,8 @@
+package mangareader.requests
+
 import io.circe.Decoder
 import io.circe.generic.semiauto.deriveDecoder
+
 
 case class CreateChapterRequest(chapterNumber: Int, title: String)
 

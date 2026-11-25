@@ -1,3 +1,5 @@
+package mangareader.database
+
 import org.postgresql.util.PSQLException
 
 object DatabaseErrors {
