@@ -2,9 +2,8 @@ package mangareader.storage
 
 import cats.effect.IO
 import fs2.Stream
-import fs2.io.file.{Files, Flag, Flags, Path}
-
-import java.nio.file.Path as JPath
+import fs2.io.file.{Files, Path}
+import java.nio.file.{StandardCopyOption, Files as JFiles, Path as JPath}
 
 class FileStorage(storageRoot: JPath) {
   def delete(storageKey: String): IO[Unit] = {
@@ -55,32 +54,42 @@ class FileStorage(storageRoot: JPath) {
              storageKey: String,
              bytes: Stream[IO, Byte]
            ): IO[Unit] = {
-    val filePath = root
-      .resolve(storageKey)
+    val targetFilePath = root.resolve(storageKey)
       .normalize()
 
-    if (!filePath.startsWith(root))
+    if (!targetFilePath.startsWith(root))
       IO.raiseError(new IllegalArgumentException("Invalid storage key"))
     else {
-      val path = Path.fromNioPath(filePath)
+      val parent = Path.fromNioPath(targetFilePath
+        .getParent)
 
       for {
         _ <- Files[IO]
-          .createDirectories(
-            Path.fromNioPath(filePath
-              .getParent)
+          .createDirectories(parent)
+        _ <- Files[IO].tempFile(
+            Some(parent),
+            s".${
+              targetFilePath
+                .getFileName
+            }.",
+            ".tmp",
+            None
           )
-        _ <- bytes
-          .through(
-            Files[IO].writeAll(
-              path,
-              Flags(Flag
-                .Write, Flag
-                .CreateNew)
-            )
-          )
-          .compile
-          .drain
+          .use { tempFile =>
+            for {
+              _ <- bytes
+                .through(Files[IO].writeAll(tempFile))
+                .compile
+                .drain
+              _ <- IO.blocking {
+                JFiles.move(
+                  tempFile.toNioPath,
+                  targetFilePath,
+                  StandardCopyOption.ATOMIC_MOVE
+                )
+              }
+            } yield ()
+          }
       } yield ()
     }
   }

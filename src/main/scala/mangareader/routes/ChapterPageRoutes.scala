@@ -11,6 +11,9 @@ import org.typelevel.ci.CIString
 import org.typelevel.doobie.hikari.HikariTransactor
 import org.typelevel.doobie.implicits.*
 
+
+import java.util.UUID
+
 object ChapterPageRoutes {
   def routes(xa: HikariTransactor[IO], storage: FileStorage): HttpRoutes[IO] = HttpRoutes
     .of[IO] {
@@ -64,7 +67,7 @@ object ChapterPageRoutes {
                     BadRequest("File is missing")
 
                   case Some(filePart) =>
-                    val storageKey = s"$mangaId/$chapterId/$pageNumber.jpg"
+                    val storageKey = s"$mangaId/$chapterId/${UUID.randomUUID()}.jpg"
 
                     ChapterRepository
                       .findByIdAndMangaId(chapterId, mangaId)
