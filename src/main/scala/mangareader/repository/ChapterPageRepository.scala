@@ -6,6 +6,19 @@ import org.typelevel.doobie.implicits.*
 
 
 object ChapterPageRepository {
+  def update(
+              chapterId: Long,
+              pageNumber: Int,
+              storageKey: String,
+              contentType: String,
+              fileSize: Long
+            ): ConnectionIO[Int] =
+    sql"""
+         UPDATE chapter_pages
+         SET storage_key = $storageKey, content_type = $contentType, file_size = $fileSize
+         WHERE chapter_id = $chapterId and page_number = $pageNumber
+       """.update.run
+
   def insert(
               chapterId: Long,
               pageNumber: Int,

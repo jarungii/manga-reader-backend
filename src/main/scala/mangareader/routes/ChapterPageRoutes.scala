@@ -49,14 +49,14 @@ object ChapterPageRoutes {
           .transact(xa)
           .flatMap(pages => Ok(pages
             .asJson))
-        
+
       case request@POST -> Root / "api" / "manga" /
         LongVar(mangaId) / "chapters" /
         LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
 
         if (pageNumber <= 0)
           BadRequest("Page number must be positive")
-        else
+        else {
           EntityDecoder.mixedMultipartResource[IO]()
             .use { decoder =>
               request.decodeWith(decoder, strict = true) { multipart =>
@@ -80,6 +80,7 @@ object ChapterPageRoutes {
                           for {
                             _ <- storage.write(storageKey, filePart
                               .body)
+
 
                             _ <- (
                               for {
@@ -115,6 +116,85 @@ object ChapterPageRoutes {
                 }
               }
             }
+        }
+
+      case request@PUT -> Root / "api" / "manga" / LongVar(mangaId)
+        / "chapters" / LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
+
+        if (pageNumber <= 0)
+          BadRequest("Page number must be positive")
+        else {
+          EntityDecoder.mixedMultipartResource[IO]()
+            .use { decoder =>
+              request.decodeWith(decoder, strict = true) { multipart =>
+                multipart.parts.find(_.name.contains("file")) match {
+                  case None => BadRequest("File is missing")
+                  case Some(filePart) =>
+                    ChapterPageRepository
+                      .findByChapterAndNumber(mangaId, chapterId, pageNumber)
+                      .transact(xa)
+                      .flatMap {
+                        case None => NotFound("Page not found")
+                        case Some(oldPage) =>
+                          val newStorageKey =
+                            s"$mangaId/$chapterId/${UUID.randomUUID()}.jpg"
+
+                          for {
+                            _ <- storage.write(newStorageKey, filePart.body)
+
+                            updateResult <- (
+                              for {
+                                size <- storage.size(newStorageKey)
+                                updated <-  ChapterPageRepository
+                                  .update(
+                                    chapterId,
+                                    pageNumber,
+                                    newStorageKey,
+                                    "image/jpeg",
+                                    size).transact(xa)
+                              } yield updated
+                            ).handleErrorWith {
+                              originalError =>
+                                storage.delete(newStorageKey)
+                                  .attempt
+                                  .flatMap {
+                                    case Right(_) =>
+                                      IO.raiseError[Int](originalError)
+
+                                    case Left(deleteError) =>
+                                      IO.delay(
+                                          originalError.addSuppressed(deleteError)
+                                        )
+                                        .flatMap(_ =>
+                                          IO.raiseError[Int](originalError)
+                                        )
+                                  }
+                            }
+
+                            response <- updateResult match {
+                              case 1 => storage.delete(oldPage.storageKey)
+                                .handleErrorWith { error =>
+                                  IO.println(
+                                    s"Failed to delete old file: ${error.getMessage}"
+                                  )
+                                }
+                                .flatMap(_ => Ok("Page updated"))
+                              case 0 => for {
+                                _ <- storage.delete(newStorageKey)
+                                response <- NotFound("Page not found")
+                              } yield response
+                              case other =>  IO.raiseError[Response[IO]](
+                                new IllegalStateException(
+                                  s"Unexpected UPDATE result: $other"
+                                )
+                              )
+                            }
+                          } yield response
+                      }
+                }
+              }
+            }
+        }
 
     }
 
