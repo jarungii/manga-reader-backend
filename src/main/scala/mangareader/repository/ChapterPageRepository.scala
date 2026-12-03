@@ -6,6 +6,23 @@ import org.typelevel.doobie.implicits.*
 
 
 object ChapterPageRepository {
+  def delete(
+              chapterId: Long,
+              mangaId: Long,
+              pageNumber: Int
+            ): ConnectionIO[Option[String]] =
+    sql"""
+      DELETE FROM chapter_pages p
+      USING chapters c
+      WHERE p.chapter_id = c.id
+      AND c.id = $chapterId
+      AND c.manga_id = $mangaId
+      AND p.page_number = $pageNumber
+      RETURNING p.storage_key
+       """
+      .query[String]
+      .option
+  
   def update(
               chapterId: Long,
               pageNumber: Int,

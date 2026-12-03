@@ -17,6 +17,18 @@ import java.util.UUID
 object ChapterPageRoutes {
   def routes(xa: HikariTransactor[IO], storage: FileStorage): HttpRoutes[IO] = HttpRoutes
     .of[IO] {
+      case DELETE -> Root / "api" / "manga" /
+        LongVar(mangaId) / "chapters" /
+        LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
+        ChapterPageRepository
+          .delete(chapterId, mangaId, pageNumber)
+          .transact(xa)
+          .flatMap {
+            case None => NotFound("Page not found")
+            case Some(storageKey) =>
+              storage.delete(storageKey)
+                .flatMap(_ => NoContent())
+          }
       case GET -> Root / "api" / "manga" / LongVar(mangaId) /
         "chapters" / LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
         ChapterPageRepository
