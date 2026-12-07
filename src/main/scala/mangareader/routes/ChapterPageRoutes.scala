@@ -10,11 +10,99 @@ import org.http4s.dsl.io.*
 import org.typelevel.ci.CIString
 import org.typelevel.doobie.hikari.HikariTransactor
 import org.typelevel.doobie.implicits.*
-
-
+import fs2.{Chunk, Stream}
 import java.util.UUID
+import cats.effect.Ref
+import fs2.Pull
 
 object ChapterPageRoutes {
+  private class UnsupportedImageFormatException
+    extends RuntimeException("Unsupported image format")
+
+  private def inspectImage(bytes: Stream[IO, Byte], formatRef: Ref[IO, Option[ImageFormat]]): Stream[IO, Byte] = {
+    bytes
+      .pull
+      .unconsN(12, allowFewer = true)
+      .flatMap {
+        case Some((header, tail)) =>
+          detectImageFormat(header) match {
+
+            case Some(format) =>
+              Pull.eval(formatRef.set(Some(format))) >>
+                Pull.output(header) >>
+                tail
+                  .pull
+                  .echo
+
+            case None =>
+              Pull.raiseError[IO](new UnsupportedImageFormatException)
+          }
+
+        case None =>
+          Pull.raiseError[IO](new UnsupportedImageFormatException)
+      }
+      .stream
+  }
+
+  private case class ImageFormat(contentType: String)
+
+  private def matches(header: Chunk[Byte], offset: Int, signature: Seq[Int]): Boolean =
+    header.size >= offset + signature.size &&
+      signature.indices.forall { i =>
+        (header(offset + i) & 0xFF) == signature(i)
+      }
+
+  private def detectImageFormat(
+                                 header: Chunk[Byte]
+                               ): Option[ImageFormat] = {
+
+    if (matches(header, 0, Seq(0xFF, 0xD8, 0xFF)))
+      Some(ImageFormat("image/jpeg"))
+
+    else if (matches(
+      header, 0,
+      Seq(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    ))
+      Some(ImageFormat("image/png"))
+
+    else if (
+      matches(header, 0, Seq(0x52, 0x49, 0x46, 0x46)) &&
+        matches(header, 8, Seq(0x57, 0x45, 0x42, 0x50))
+    )
+      Some(ImageFormat("image/webp"))
+
+    else
+      None
+  }
+
+  private val MaxImageSize = 20L * 1024 * 1024
+
+  private class FileTooLargeException
+    extends RuntimeException("Image exceeds maximum allowed size")
+
+  private def limitBytes(
+                          bytes: Stream[IO, Byte],
+                          maxBytes: Long
+                        ): Stream[IO, Byte] = {
+
+    bytes.chunks
+      .evalMapAccumulate(0L) { (total, chunk) =>
+        val newTotal = total + chunk
+          .size
+          .toLong
+
+        if (newTotal > maxBytes)
+          IO.raiseError[(Long, Chunk[Byte])](
+            new FileTooLargeException
+          )
+        else
+          IO.pure((newTotal, chunk))
+      }
+      .flatMap { case (_, chunk) =>
+        Stream.chunk(chunk)
+      }
+  }
+
   def routes(xa: HikariTransactor[IO], storage: FileStorage): HttpRoutes[IO] = HttpRoutes
     .of[IO] {
       case DELETE -> Root / "api" / "manga" /
@@ -72,64 +160,97 @@ object ChapterPageRoutes {
           EntityDecoder.mixedMultipartResource[IO]()
             .use { decoder =>
               request.decodeWith(decoder, strict = true) { multipart =>
-                multipart.parts
-                  .find(_.name
-                    .contains("file")) match {
-                  case None =>
-                    BadRequest("File is missing")
+                  multipart.parts
+                    .find(_.name
+                      .contains("file")) match {
+                    case None =>
+                      BadRequest("File is missing")
 
-                  case Some(filePart) =>
-                    val storageKey = s"$mangaId/$chapterId/${UUID.randomUUID()}.jpg"
+                    case Some(filePart) =>
+                      val storageKey = s"$mangaId/$chapterId/${UUID.randomUUID()}"
 
-                    ChapterRepository
-                      .findByIdAndMangaId(chapterId, mangaId)
-                      .transact(xa)
-                      .flatMap {
-                        case None =>
-                          NotFound("Chapter not found")
+                      Ref.of[IO, Option[ImageFormat]](None)
+                        .flatMap {
+                          formatRef =>
+                            ChapterRepository
+                              .findByIdAndMangaId(chapterId, mangaId)
+                              .transact(xa)
+                              .flatMap {
+                                case None =>
+                                  NotFound("Chapter not found")
 
-                        case Some(_) =>
-                          for {
-                            _ <- storage.write(storageKey, filePart
-                              .body)
+                                case Some(_) =>
+                                  for {
+                                    _ <- storage.write(
+                                      storageKey,
+                                      limitBytes(
+                                        inspectImage(filePart
+                                          .body, formatRef),
+                                        MaxImageSize
+                                      )
+                                    )
 
+                                    _ <- (
+                                      for {
+                                        format <- formatRef.get
+                                          .flatMap {
+                                            case Some(value) => IO.pure(value)
+                                            case None => IO.raiseError[ImageFormat](
+                                              new IllegalStateException("Image format was not detected")
+                                            )
+                                          }
+                                        size <- storage.size(storageKey)
 
-                            _ <- (
-                              for {
-                                size <- storage.size(storageKey)
+                                        _ <- ChapterPageRepository
+                                          .insert(
+                                            chapterId,
+                                            pageNumber,
+                                            storageKey,
+                                            format
+                                              .contentType,
+                                            size
+                                          )
+                                          .transact(xa)
 
-                                _ <- ChapterPageRepository
-                                  .insert(
-                                    chapterId,
-                                    pageNumber,
-                                    storageKey,
-                                    "image/jpeg",
-                                    size
-                                  )
-                                  .transact(xa)
+                                      } yield ()
+                                      ).handleErrorWith { originalError =>
+                                      storage.delete(storageKey)
+                                        .attempt
+                                        .flatMap {
+                                          case Right(_) =>
+                                            IO.raiseError[Unit](originalError)
 
-                              } yield ()
-                              ).handleErrorWith { originalError =>
-                              storage.delete(storageKey)
-                                .attempt
-                                .flatMap {
-                                  case Right(_) =>
-                                    IO.raiseError[Unit](originalError)
+                                          case Left(deleteError) =>
+                                            IO.delay(originalError.addSuppressed(deleteError))
+                                              .flatMap(_ => IO.raiseError[Unit](originalError))
+                                        }
+                                    }
 
-                                  case Left(deleteError) =>
-                                    IO.delay(originalError.addSuppressed(deleteError))
-                                      .flatMap(_ => IO.raiseError[Unit](originalError))
-                                }
-                            }
-
-                            response <- Created()
-                          } yield response
-                      }
+                                    response <- Created()
+                                  } yield response
+                              }
+                        }
+                  }
                 }
-              }
+                .handleErrorWith {
+                  case _: FileTooLargeException =>
+                    IO.pure(
+                      Response[IO](status = Status
+                        .PayloadTooLarge)
+                        .withEntity("Image exceeds 20 MiB")
+                    )
+                  case _: UnsupportedImageFormatException =>
+                    IO.pure(
+                      Response[IO](status = Status
+                        .UnsupportedMediaType)
+                        .withEntity("Unsupported image format")
+                    )
+
+                  case error =>
+                    IO.raiseError(error)
+                }
             }
         }
-
       case request@PUT -> Root / "api" / "manga" / LongVar(mangaId)
         / "chapters" / LongVar(chapterId) / "pages" / IntVar(pageNumber) =>
 
@@ -139,75 +260,120 @@ object ChapterPageRoutes {
           EntityDecoder.mixedMultipartResource[IO]()
             .use { decoder =>
               request.decodeWith(decoder, strict = true) { multipart =>
-                multipart.parts.find(_.name.contains("file")) match {
+                multipart.parts
+                  .find(_.name
+                    .contains("file")) match {
                   case None => BadRequest("File is missing")
                   case Some(filePart) =>
-                    ChapterPageRepository
-                      .findByChapterAndNumber(mangaId, chapterId, pageNumber)
-                      .transact(xa)
-                      .flatMap {
-                        case None => NotFound("Page not found")
-                        case Some(oldPage) =>
-                          val newStorageKey =
-                            s"$mangaId/$chapterId/${UUID.randomUUID()}.jpg"
+                    Ref.of[IO, Option[ImageFormat]](None).flatMap { formatRef =>
+                      ChapterPageRepository
+                        .findByChapterAndNumber(mangaId, chapterId, pageNumber)
+                        .transact(xa)
+                        .flatMap {
+                          case None => NotFound("Page not found")
+                          case Some(oldPage) =>
+                            val newStorageKey =
+                              s"$mangaId/$chapterId/${UUID.randomUUID()}"
 
-                          for {
-                            _ <- storage.write(newStorageKey, filePart.body)
-
-                            updateResult <- (
-                              for {
-                                size <- storage.size(newStorageKey)
-                                updated <-  ChapterPageRepository
-                                  .update(
-                                    chapterId,
-                                    pageNumber,
-                                    newStorageKey,
-                                    "image/jpeg",
-                                    size).transact(xa)
-                              } yield updated
-                            ).handleErrorWith {
-                              originalError =>
-                                storage.delete(newStorageKey)
-                                  .attempt
-                                  .flatMap {
-                                    case Right(_) =>
-                                      IO.raiseError[Int](originalError)
-
-                                    case Left(deleteError) =>
-                                      IO.delay(
-                                          originalError.addSuppressed(deleteError)
-                                        )
-                                        .flatMap(_ =>
-                                          IO.raiseError[Int](originalError)
-                                        )
-                                  }
-                            }
-
-                            response <- updateResult match {
-                              case 1 => storage.delete(oldPage.storageKey)
-                                .handleErrorWith { error =>
-                                  IO.println(
-                                    s"Failed to delete old file: ${error.getMessage}"
-                                  )
-                                }
-                                .flatMap(_ => Ok("Page updated"))
-                              case 0 => for {
-                                _ <- storage.delete(newStorageKey)
-                                response <- NotFound("Page not found")
-                              } yield response
-                              case other =>  IO.raiseError[Response[IO]](
-                                new IllegalStateException(
-                                  s"Unexpected UPDATE result: $other"
+                            for {
+                              _ <- storage.write(
+                                newStorageKey,
+                                limitBytes(
+                                  inspectImage(filePart
+                                    .body, formatRef),
+                                  MaxImageSize
                                 )
                               )
-                            }
-                          } yield response
-                      }
-                }
+
+                              updateResult <- (
+                                for {
+                                  format <- formatRef.get
+                                    .flatMap {
+                                      case Some(value) => IO.pure(value)
+                                      case None => IO.raiseError[ImageFormat](
+                                        new IllegalStateException("Image format was not detected")
+                                      )
+                                    }
+                                  size <- storage.size(newStorageKey)
+                                  updated <- ChapterPageRepository
+                                    .update(
+                                      chapterId,
+                                      pageNumber,
+                                      newStorageKey,
+                                      format.contentType,
+                                      size)
+                                    .transact(xa)
+                                } yield updated
+                                ).handleErrorWith {
+                                originalError =>
+                                  storage.delete(newStorageKey)
+                                    .attempt
+                                    .flatMap {
+                                      case Right(_) =>
+                                        IO.raiseError[Int](originalError)
+
+                                      case Left(deleteError) =>
+                                        IO.delay(
+                                            originalError.addSuppressed(deleteError)
+                                          )
+                                          .flatMap(_ =>
+                                            IO.raiseError[Int](originalError)
+                                          )
+                                    }
+                              }
+
+                              response <- updateResult match {
+                                case 1 => storage.delete(oldPage
+                                    .storageKey)
+                                  .handleErrorWith { error =>
+                                    IO.println(
+                                      s"Failed to delete old file: ${
+                                        error
+                                          .getMessage
+                                      }"
+                                    )
+                                  }
+                                  .flatMap(_ => Ok("Page updated"))
+                                case 0 => for {
+                                  _ <- storage.delete(newStorageKey)
+                                  response <- NotFound("Page not found")
+                                } yield response
+                                case other =>
+                                  for {
+                                    _ <- storage.delete(newStorageKey)
+                                    err <- IO.raiseError[Response[IO]](
+                                      new IllegalStateException(
+                                        s"Unexpected UPDATE result: $other"
+                                      )
+                                    )
+                                  } yield err
+                              }
+                            } yield response
+                        }
+                    }
+                    }
+
               }
+            }
+            .handleErrorWith {
+              case _: FileTooLargeException =>
+                IO.pure(
+                  Response[IO](status = Status
+                    .PayloadTooLarge)
+                    .withEntity("Image exceeds 20 MiB")
+                )
+
+              case _: UnsupportedImageFormatException =>
+                IO.pure(
+                  Response[IO](status = Status.UnsupportedMediaType)
+                    .withEntity("Unsupported image format")
+                )
+
+              case error =>
+                IO.raiseError(error)
             }
         }
 
     }
-
 }
+
