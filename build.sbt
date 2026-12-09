@@ -27,7 +27,9 @@ lazy val root = project
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-circe" % http4sVersion,
 
-      "org.scalameta" %% "munit" % "1.3.6" % Test
+      "org.scalameta" %% "munit" % "1.3.6" % Test,
+
+      "de.mkammerer" % "argon2-jvm" % "2.12"
     )
 
   )

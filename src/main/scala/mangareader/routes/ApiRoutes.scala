@@ -13,7 +13,7 @@ object ApiRoutes {
               storage: FileStorage
             ): HttpRoutes[IO] =
 
-    HealthRoutes.routes <+>
+    AuthRoutes.routes(xa) <+>
       MangaRoutes.routes(xa) <+>
       ChapterRoutes.routes(xa) <+>
       ChapterPageRoutes.routes(xa, storage)
