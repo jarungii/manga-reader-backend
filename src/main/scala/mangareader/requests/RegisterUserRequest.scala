@@ -18,12 +18,9 @@ case class RegisterUserRequest(username: String, email: String, password: String
         .ROOT)
 
     val usernameValidation: ValidatedNec[String, String] =
-      if (normalizedUsername
-        .length >= 3 &&
-        normalizedUsername
-          .length <= 50)
-        normalizedUsername
-          .validNec[String]
+      if (normalizedUsername.length >= 3 &&
+        normalizedUsername.length <= 50)
+        normalizedUsername.validNec[String]
       else
         "Username must contain 3–50 characters"
           .invalidNec[String]

@@ -8,6 +8,11 @@ enum UserRole {
     case UserRole.Reader => "reader"
     case UserRole.Moderator => "moderator"
   }
+
+  def toJwt: String = this match {
+    case Reader => "reader"
+    case Moderator => "moderator"
+  }
 }
 
 object UserRole {
