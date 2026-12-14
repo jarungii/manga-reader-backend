@@ -19,16 +19,14 @@ case class RegisterUserRequest(username: String, email: String, password: String
 
     val usernameValidation: ValidatedNec[String, String] =
       if (normalizedUsername.length >= 3 &&
-        normalizedUsername.length <= 50)
-        normalizedUsername.validNec[String]
+        normalizedUsername.length <= 50) normalizedUsername.validNec[String]
       else
         "Username must contain 3–50 characters"
           .invalidNec[String]
 
     val emailValidation: ValidatedNec[String, String] =
-      if emailRegex.matches(normalizedEmail) &&
-        normalizedEmail.length <= 254 then
-        normalizedEmail.validNec[String]
+      if (emailRegex.matches(normalizedEmail) &&
+        normalizedEmail.length <= 254) normalizedEmail.validNec[String]
       else "email is invalid".invalidNec[String]
 
     val passwordValidation: ValidatedNec[String, String] = {
@@ -48,6 +46,5 @@ object RegisterUserRequest {
 
   private val emailRegex: Regex =
     """^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$""".r
-  given Decoder[RegisterUserRequest] =
-    deriveDecoder[RegisterUserRequest]
+  given Decoder[RegisterUserRequest] = deriveDecoder[RegisterUserRequest]
 }
