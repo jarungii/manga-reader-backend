@@ -7,7 +7,7 @@ import mangareader.database.DatabaseErrors
 import mangareader.repository.MangaRepository
 import mangareader.requests.CreateMangaRequest
 import mangareader.models.UserRole
-import mangareader.security.TokenClaims
+import mangareader.security.{Authorization, TokenClaims}
 import org.http4s.{AuthedRoutes, HttpRoutes}
 import org.http4s.circe.*
 import org.http4s.circe.CirceEntityCodec.circeEntityDecoder
@@ -20,8 +20,7 @@ import org.typelevel.ci.CIString
 object MangaRoutes {
   private def unauthorized: IO[Response[IO]] =
     IO.pure(
-      Response[IO](status = Status
-        .Unauthorized)
+      Response[IO](status = Status.Unauthorized)
         .putHeaders(
           Header.Raw(
             CIString("WWW-Authenticate"),
@@ -30,7 +29,10 @@ object MangaRoutes {
         )
         .withEntity("Missing or invalid bearer token")
     )
-  def routes(xa: HikariTransactor[IO], jwtAuthenticator: JwtAuthenticator): HttpRoutes[IO] = {
+  def routes(
+      xa: HikariTransactor[IO],
+      jwtAuthenticator: JwtAuthenticator
+  ): HttpRoutes[IO] = {
     val publicRoutes: HttpRoutes[IO] = HttpRoutes
       .of[IO] {
         case GET -> Root / "api" / "manga" / LongVar(id) =>
@@ -38,46 +40,39 @@ object MangaRoutes {
             .findById(id)
             .transact(xa)
             .flatMap {
-              case Some(value) => Ok(value
-                .asJson)
-              case None => NotFound("sorry we don't have that manga yet ^^'")
+              case Some(value) => Ok(value.asJson)
+              case None        => NotFound("sorry we don't have that manga yet ^^'")
             }
 
         case GET -> Root / "api" / "manga" =>
           MangaRepository.findAll
             .transact(xa)
-            .flatMap(list => Ok(list
-              .asJson))
+            .flatMap(list => Ok(list.asJson))
       }
+
     val protectedRoutes: AuthedRoutes[TokenClaims, IO] =
       AuthedRoutes.of[TokenClaims, IO] {
-        case request@POST -> Root / "api" / "manga" as claims =>
-          if claims.role != UserRole.Moderator then Forbidden("Only moderators can create manga")
-          else
-            request
-              .req
+        case request @ POST -> Root / "api" / "manga" as claims =>
+          Authorization.moderatorOnly(claims) {
+            request.req
               .attemptAs[CreateMangaRequest]
               .value
               .flatMap {
-                case Left(error) => BadRequest(error
-                  .message)
+                case Left(error) => BadRequest(error.message)
                 case Right(mangaRequest) =>
                   CreateMangaRequest.validate(mangaRequest) match {
                     case Right(trimmedMangaRequest) =>
                       MangaRepository
                         .insert(
-                          trimmedMangaRequest
-                            .title,
-                          trimmedMangaRequest
-                            .description
+                          trimmedMangaRequest.title,
+                          trimmedMangaRequest.description
                         )
                         .transact(xa)
                         .attempt
                         .flatMap {
-                          case Right(id) => Created(id
-                            .asJson)
+                          case Right(id) => Created(id.asJson)
                           case Left(error)
-                            if DatabaseErrors.isDuplicateMangaTitle(error) =>
+                              if DatabaseErrors.isDuplicateMangaTitle(error) =>
                             Conflict("This manga title already exists")
 
                           case Left(error) =>
@@ -86,10 +81,10 @@ object MangaRoutes {
                     case Left(msg) => BadRequest(msg)
                   }
               }
+          }
 
         case DELETE -> Root / "api" / "manga" / LongVar(id) as claims =>
-          if claims.role != UserRole.Moderator then Forbidden("Only moderators can delete manga")
-          else
+          Authorization.moderatorOnly(claims) {
             MangaRepository
               .delete(id)
               .transact(xa)
@@ -97,12 +92,11 @@ object MangaRoutes {
                 case 0 => NotFound("Manga not found")
                 case _ => NoContent()
               }
+          }
 
-        case request@PUT -> Root / "api" / "manga" / LongVar(id) as claims =>
-          if claims.role != UserRole.Moderator then Forbidden("Only moderators can change manga")
-          else
-            request
-              .req
+        case request @ PUT -> Root / "api" / "manga" / LongVar(id) as claims =>
+          Authorization.moderatorOnly(claims) {
+            request.req
               .attemptAs[CreateMangaRequest]
               .value
               .flatMap {
@@ -110,9 +104,7 @@ object MangaRoutes {
                   CreateMangaRequest.validate(data) match {
                     case Right(validData) =>
                       MangaRepository
-                        .update(id, validData
-                          .title, validData
-                          .description)
+                        .update(id, validData.title, validData.description)
                         .transact(xa)
                         .attempt
                         .flatMap {
@@ -121,7 +113,7 @@ object MangaRoutes {
                           case Right(_) => Ok("Manga updated")
 
                           case Left(error)
-                            if DatabaseErrors.isDuplicateMangaTitle(error) =>
+                              if DatabaseErrors.isDuplicateMangaTitle(error) =>
                             Conflict("This manga title already exists")
 
                           case Left(error) =>
@@ -129,13 +121,13 @@ object MangaRoutes {
                         }
                     case Left(msg) => BadRequest(msg)
                   }
-                case Left(error) => BadRequest(error
-                  .message)
+                case Left(error) => BadRequest(error.message)
               }
+          }
       }
 
     val authenticatedRoutes: HttpRoutes[IO] =
-        jwtAuthenticator.middleware(protectedRoutes)
+      jwtAuthenticator.middleware(protectedRoutes)
 
     val unauthorizedRoutes: HttpRoutes[IO] =
       HttpRoutes.of[IO] {
@@ -150,10 +142,5 @@ object MangaRoutes {
       }
 
     publicRoutes <+> authenticatedRoutes <+> unauthorizedRoutes
-
-
   }
 }
-
-
-
