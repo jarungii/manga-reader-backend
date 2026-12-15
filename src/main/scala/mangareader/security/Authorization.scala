@@ -1,4 +1,4 @@
-package mangareader
+package mangareader.security
 
 import cats.effect.IO
 import mangareader.models.UserRole

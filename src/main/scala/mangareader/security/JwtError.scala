@@ -1,4 +1,4 @@
-package mangareader
+package mangareader.security
 
 enum JwtError {
   case InvalidToken

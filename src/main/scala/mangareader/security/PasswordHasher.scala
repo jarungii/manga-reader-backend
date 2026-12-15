@@ -1,8 +1,8 @@
-package mangareader
+package mangareader.security
 
 import cats.effect.IO
-import de.mkammerer.argon2.{Argon2, Argon2Factory}
 import de.mkammerer.argon2.Argon2Factory.Argon2Types
+import de.mkammerer.argon2.{Argon2, Argon2Factory}
 
 object PasswordHasher {
   private val argon2: Argon2 = Argon2Factory.create(Argon2Types.ARGON2id)

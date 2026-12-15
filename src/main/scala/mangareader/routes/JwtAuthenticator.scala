@@ -4,7 +4,7 @@ import org.http4s.server.AuthMiddleware as Http4sAuthMiddleware
 import cats.effect.IO
 import cats.data.Kleisli
 import cats.data.OptionT
-import mangareader.{JwtService, TokenClaims}
+import mangareader.security.{JwtService, TokenClaims}
 import org.http4s.Request
 import org.http4s.headers.Authorization
 import org.http4s.Credentials

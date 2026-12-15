@@ -3,12 +3,12 @@ package mangareader.routes
 import cats.effect.IO
 import cats.syntax.all.*
 import io.circe.syntax.*
-import mangareader.{JwtService, PasswordHasher}
 import mangareader.database.DatabaseErrors
 import mangareader.models.UserRole
 import mangareader.repository.UserRepository
 import mangareader.requests.{LoginRequest, RegisterUserRequest}
 import mangareader.responses.{LoginResponse, UserResponse}
+import mangareader.security.{JwtService, PasswordHasher}
 import org.http4s.circe.CirceEntityCodec.{
   circeEntityDecoder,
   circeEntityEncoder

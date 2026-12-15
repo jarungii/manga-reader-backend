@@ -1,7 +1,6 @@
 package mangareader.security
 
 import cats.effect.{IO, Ref}
-import mangareader.{Authorization, TokenClaims}
 import mangareader.models.UserRole
 import mangareader.models.UserRole.{Moderator, Reader}
 import mangareader.requests.RegisterUserRequest

@@ -7,6 +7,7 @@ import mangareader.routes.ApiRoutes
 import mangareader.storage.FileStorage
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.*
+import security.JwtService
 
 object Main extends IOApp.Simple {
   val jwtService = new JwtService(

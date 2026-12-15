@@ -1,4 +1,4 @@
-package mangareader
+package mangareader.security
 
 import mangareader.models.UserRole
 

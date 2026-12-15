@@ -15,7 +15,7 @@ import fs2.{Chunk, Stream}
 import java.util.UUID
 import cats.effect.Ref
 import fs2.Pull
-import mangareader.{AuthResponse, Authorization, TokenClaims}
+import mangareader.security.{AuthResponse, Authorization, TokenClaims}
 
 object ChapterPageRoutes {
   private class UnsupportedImageFormatException

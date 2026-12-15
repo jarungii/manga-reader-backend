@@ -2,7 +2,7 @@ package mangareader.routes
 
 import cats.effect.IO
 import cats.syntax.semigroupk.*
-import mangareader.JwtService
+import mangareader.security.JwtService
 import mangareader.storage.FileStorage
 import org.http4s.HttpRoutes
 import org.typelevel.doobie.hikari.HikariTransactor

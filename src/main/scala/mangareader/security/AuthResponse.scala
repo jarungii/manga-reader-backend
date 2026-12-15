@@ -1,4 +1,4 @@
-package mangareader
+package mangareader.security
 
 import cats.effect.IO
 import org.http4s.{Header, Response, Status}

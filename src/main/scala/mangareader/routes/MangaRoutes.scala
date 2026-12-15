@@ -3,10 +3,10 @@ package mangareader.routes
 import cats.syntax.all.*
 import cats.effect.IO
 import io.circe.syntax.*
-import mangareader.{AuthResponse, Authorization, TokenClaims}
 import mangareader.database.DatabaseErrors
 import mangareader.repository.MangaRepository
 import mangareader.requests.CreateMangaRequest
+import mangareader.security.{AuthResponse, Authorization, TokenClaims}
 import org.http4s.{AuthedRoutes, HttpRoutes}
 import org.http4s.circe.*
 import org.http4s.circe.CirceEntityCodec.circeEntityDecoder

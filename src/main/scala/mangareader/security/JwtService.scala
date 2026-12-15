@@ -1,15 +1,14 @@
-package mangareader
+package mangareader.security
 
 import cats.effect.IO
+import com.auth0.jwt.{JWT, JWTVerifier}
 import com.auth0.jwt.algorithms.Algorithm
+import com.auth0.jwt.exceptions.JWTVerificationException
 import mangareader.models.UserRole
-import com.auth0.jwt.JWT
+import JwtError.InvalidClaims
 
 import java.time.Instant
 import java.util.Date
-import com.auth0.jwt.JWTVerifier
-import com.auth0.jwt.exceptions.JWTVerificationException
-import JwtError.InvalidClaims
 
 final class JwtService(secret: String) {
   private val issuer = "manga-reader"
