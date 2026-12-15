@@ -1,4 +1,4 @@
-package mangareader.security
+package mangareader
 
 import cats.effect.IO
 import de.mkammerer.argon2.{Argon2, Argon2Factory}

@@ -30,6 +30,7 @@ lazy val root = project
       "org.scalameta" %% "munit" % "1.3.6" % Test,
 
       "com.auth0" % "java-jwt" % "4.6.2",
+      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
 
       "de.mkammerer" % "argon2-jvm" % "2.12"
     )

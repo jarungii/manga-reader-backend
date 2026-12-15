@@ -4,7 +4,6 @@ import cats.effect.{IO, IOApp}
 import com.comcast.ip4s.*
 import mangareader.database.Database
 import mangareader.routes.ApiRoutes
-import mangareader.security.JwtService
 import mangareader.storage.FileStorage
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.*
