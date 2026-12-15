@@ -7,7 +7,7 @@ import mangareader.database.DatabaseErrors
 import mangareader.models.UserRole.Moderator
 import mangareader.repository.ChapterRepository
 import mangareader.requests.CreateChapterRequest
-import mangareader.security.TokenClaims
+import mangareader.security.{Authorization, TokenClaims}
 import org.http4s.{AuthedRoutes, HttpRoutes, Response}
 import org.http4s.circe.*
 import org.http4s.circe.CirceEntityCodec.circeEntityDecoder
@@ -64,11 +64,8 @@ object ChapterRoutes {
 
     val protectedRoutes: AuthedRoutes[TokenClaims, IO] = {
       AuthedRoutes.of[TokenClaims, IO] {
-        case request@POST -> Root / "api" / "manga" / LongVar(
-          mangaId
-        ) / "chapters" as claims =>
-          if claims.role != Moderator then Forbidden("Only moderators can create chapters")
-          else
+        case request@POST -> Root / "api" / "manga" / LongVar(mangaId) / "chapters" as claims =>
+          Authorization.moderatorOnly(claims) {
             request
               .req
               .attemptAs[CreateChapterRequest]
@@ -101,12 +98,12 @@ object ChapterRoutes {
                 case Left(error) => BadRequest(error
                   .message)
               }
+          }
 
         case request@PUT -> Root / "api" / "manga" / LongVar(
           mangaId
         ) / "chapters" / LongVar(chapterId) as claims =>
-          if claims.role != Moderator then Forbidden("Only moderators can change chapters")
-          else
+          Authorization.moderatorOnly(claims) {
             request
               .req
               .attemptAs[CreateChapterRequest]
@@ -145,12 +142,10 @@ object ChapterRoutes {
                         }
                   }
               }
+          }
 
-        case DELETE -> Root / "api" / "manga" / LongVar(
-          mangaId
-        ) / "chapters" / LongVar(chapterId) as claims =>
-          if claims.role != Moderator then Forbidden("Only moderators can delete chapters")
-          else
+        case DELETE -> Root / "api" / "manga" / LongVar(mangaId) / "chapters" / LongVar(chapterId) as claims =>
+          Authorization.moderatorOnly(claims) {
             ChapterRepository
               .deleteByIdAndMangaId(chapterId, mangaId)
               .transact(xa)
@@ -158,6 +153,7 @@ object ChapterRoutes {
                 case 0 => NotFound("Chapter not found")
                 case _ => NoContent()
               }
+          }
       }
     }
     val authenticatedRoutes: HttpRoutes[IO] =
