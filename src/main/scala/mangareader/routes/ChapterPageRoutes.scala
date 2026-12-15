@@ -185,7 +185,7 @@ object ChapterPageRoutes {
             LongVar(mangaId) / "chapters" /
             LongVar(chapterId) / "pages" / IntVar(pageNumber) as claims =>
           if (claims.role != Moderator)
-            then Forbidden ("Only moderators can delete manga")
+            then Forbidden ("Only moderators can delete chapter pages")
           else
             ChapterPageRepository
               .delete(chapterId, mangaId, pageNumber)
@@ -314,7 +314,7 @@ object ChapterPageRoutes {
               pageNumber
             ) as claims =>
           if (claims.role != Moderator)
-            then Forbidden ("Only mpderators can change chapter pages")
+            then Forbidden ("Only moderators can change chapter pages")
           else if (pageNumber <= 0)
             BadRequest("Page number must be positive")
           else {
