@@ -6,29 +6,15 @@ import io.circe.syntax.*
 import mangareader.database.DatabaseErrors
 import mangareader.repository.MangaRepository
 import mangareader.requests.CreateMangaRequest
-import mangareader.models.UserRole
-import mangareader.security.{Authorization, TokenClaims}
+import mangareader.security.{AuthResponse, Authorization, TokenClaims}
 import org.http4s.{AuthedRoutes, HttpRoutes}
 import org.http4s.circe.*
 import org.http4s.circe.CirceEntityCodec.circeEntityDecoder
 import org.http4s.dsl.io.*
 import org.typelevel.doobie.hikari.HikariTransactor
 import org.typelevel.doobie.implicits.*
-import org.http4s.{Header, Response, Status}
-import org.typelevel.ci.CIString
 
 object MangaRoutes {
-  private def unauthorized: IO[Response[IO]] =
-    IO.pure(
-      Response[IO](status = Status.Unauthorized)
-        .putHeaders(
-          Header.Raw(
-            CIString("WWW-Authenticate"),
-            """Bearer realm="manga-reader""""
-          )
-        )
-        .withEntity("Missing or invalid bearer token")
-    )
   def routes(
       xa: HikariTransactor[IO],
       jwtAuthenticator: JwtAuthenticator
@@ -132,13 +118,13 @@ object MangaRoutes {
     val unauthorizedRoutes: HttpRoutes[IO] =
       HttpRoutes.of[IO] {
         case POST -> Root / "api" / "manga" =>
-          unauthorized
+          AuthResponse.unauthorized
 
         case PUT -> Root / "api" / "manga" / LongVar(_) =>
-          unauthorized
+          AuthResponse.unauthorized
 
         case DELETE -> Root / "api" / "manga" / LongVar(_) =>
-          unauthorized
+          AuthResponse.unauthorized
       }
 
     publicRoutes <+> authenticatedRoutes <+> unauthorizedRoutes

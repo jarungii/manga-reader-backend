@@ -12,26 +12,12 @@ import org.typelevel.ci.CIString
 import org.typelevel.doobie.hikari.HikariTransactor
 import org.typelevel.doobie.implicits.*
 import fs2.{Chunk, Stream}
-
 import java.util.UUID
 import cats.effect.Ref
 import fs2.Pull
-import mangareader.models.UserRole.Moderator
-import mangareader.security.{Authorization, TokenClaims}
+import mangareader.security.{AuthResponse, Authorization, TokenClaims}
 
 object ChapterPageRoutes {
-  private def unauthorized: IO[Response[IO]] =
-    IO.pure(
-      Response[IO](status = Status.Unauthorized)
-        .putHeaders(
-          Header.Raw(
-            CIString("WWW-Authenticate"),
-            """Bearer realm="manga-reader""""
-          )
-        )
-        .withEntity("Missing or invalid bearer token")
-    )
-
   private class UnsupportedImageFormatException
       extends RuntimeException("Unsupported image format")
 
@@ -130,15 +116,15 @@ object ChapterPageRoutes {
       HttpRoutes.of[IO] {
         case POST -> Root / "api" / "manga" / LongVar(_) /
             "chapters" / LongVar(_) / "pages" / IntVar(_) =>
-          unauthorized
+          AuthResponse.unauthorized
 
         case PUT -> Root / "api" / "manga" / LongVar(_) /
             "chapters" / LongVar(_) / "pages" / IntVar(_) =>
-          unauthorized
+          AuthResponse.unauthorized
 
         case DELETE -> Root / "api" / "manga" / LongVar(_) /
             "chapters" / LongVar(_) / "pages" / IntVar(_) =>
-          unauthorized
+          AuthResponse.unauthorized
       }
     val publicRoutes: HttpRoutes[IO] =
       HttpRoutes.of[IO] {
