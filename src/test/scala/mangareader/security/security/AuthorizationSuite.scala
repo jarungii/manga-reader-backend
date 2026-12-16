@@ -1,12 +1,11 @@
-package mangareader.security
+package mangareader.security.security
 
 import cats.effect.{IO, Ref}
-import mangareader.models.UserRole
 import mangareader.models.UserRole.{Moderator, Reader}
-import mangareader.requests.RegisterUserRequest
+import mangareader.security.{Authorization, TokenClaims}
 import munit.CatsEffectSuite
+import org.http4s.Status
 import org.http4s.dsl.io.*
-import org.http4s.{Response, Status}
 
 class AuthorizationSuite extends CatsEffectSuite {
   test("Moderator can perform moderator actions") {

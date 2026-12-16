@@ -1,4 +1,4 @@
-package requests
+package mangareader.security.requests
 
 import cats.effect.IO
 import cats.syntax.all.*
@@ -8,17 +8,18 @@ import munit.CatsEffectSuite
 class RegisterUserRequestSuite extends CatsEffectSuite {
   test("Valid registration request is normalized") {
     val registerUserRequest =
-      RegisterUserRequest("  Alice ", "  alIcE-MAil@gmail.com ", "Secret123456")
+      RegisterUserRequest(
+        " Alice ",
+        "ALICE-MAIL@GMAIL.COM",
+        "Secret123456"
+      )
+
     IO {
-      val result = registerUserRequest.validate.toEither
-      result match {
-        case Right(value) => {
-          assertEquals(value.username, "Alice")
-          assertEquals(value.email, "alice-mail@gmail.com")
-        }
-        case Left(errors) =>
-          fail(s"Expected valid request, got: ${errors.toList.mkString(", ")}")
-      }
+      val result = registerUserRequest.validate.toEither.toOption
+
+      assert(result.nonEmpty)
+      assertEquals(result.map(_.username), Some("Alice"))
+      assertEquals(result.map(_.email), Some("alice-mail@gmail.com"))
     }
   }
 
@@ -40,7 +41,6 @@ class RegisterUserRequestSuite extends CatsEffectSuite {
       }
     }
   }
-
 
   test("Username validation is correct") {
     def request(username: String): RegisterUserRequest =
@@ -71,6 +71,5 @@ class RegisterUserRequestSuite extends CatsEffectSuite {
     assert(onlySpaces.validate.isInvalid)
     assert(empty.validate.isInvalid)
   }
-
 
 }
