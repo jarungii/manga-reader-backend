@@ -2,6 +2,8 @@ val scala3Version = "3.10.0"
 val http4sVersion = "0.23.38"
 val circeVersion = "0.14.17"
 val doobieVersion = "1.0.0-RC13"
+val flywayVersion = "13.15.0"
+val postgresqlVersion = "42.7.14"
 
 lazy val root = project
   .in(file("."))
@@ -12,6 +14,13 @@ lazy val root = project
     scalaVersion := scala3Version,
 
     libraryDependencies ++= Seq(
+      // Flyway
+      "org.flywaydb" % "flyway-core" % flywayVersion,
+      "org.flywaydb" % "flyway-database-postgresql" % flywayVersion,
+
+      // PostgreSQL JDBC driver
+      "org.postgresql" % "postgresql" % postgresqlVersion,
+
       "org.typelevel" %% "doobie-core" % doobieVersion,
       "org.typelevel" %% "doobie-postgres" % doobieVersion,
       "org.typelevel" %% "doobie-hikari" % doobieVersion,
