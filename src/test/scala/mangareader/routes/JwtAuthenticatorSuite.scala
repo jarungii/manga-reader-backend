@@ -1,4 +1,4 @@
-package mangareader.security.routes
+package mangareader.routes
 
 import cats.effect.IO
 import com.auth0.jwt.algorithms.Algorithm

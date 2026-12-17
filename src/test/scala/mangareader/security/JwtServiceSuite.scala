@@ -1,14 +1,14 @@
-package mangareader.security.security
+package mangareader.security
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
+import mangareader.models.UserRole
+import mangareader.security.{JwtError, JwtService, TokenClaims}
+import munit.CatsEffectSuite
 
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.{Base64, Date}
-import mangareader.models.UserRole
-import mangareader.security.{JwtError, JwtService, TokenClaims}
-import munit.CatsEffectSuite
 
 class JwtServiceSuite extends CatsEffectSuite {
 

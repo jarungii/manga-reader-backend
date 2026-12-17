@@ -1,4 +1,4 @@
-package mangareader.security.requests
+package mangareader.requests
 
 import cats.effect.IO
 import cats.syntax.all.*

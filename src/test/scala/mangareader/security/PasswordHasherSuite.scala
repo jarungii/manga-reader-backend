@@ -1,5 +1,5 @@
 
-package mangareader.security.security
+package mangareader.security
 
 import mangareader.security.PasswordHasher
 import munit.CatsEffectSuite

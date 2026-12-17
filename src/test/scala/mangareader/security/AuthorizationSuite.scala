@@ -1,4 +1,4 @@
-package mangareader.security.security
+package mangareader.security
 
 import cats.effect.{IO, Ref}
 import mangareader.models.UserRole.{Moderator, Reader}
