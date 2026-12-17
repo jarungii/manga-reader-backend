@@ -19,7 +19,14 @@ object Main extends IOApp.Simple {
       java.nio.file.Paths.get(sys.env("MANGA_STORAGE_PATH"))
     )
 
-    Database.transactor.use { xa =>
+    Database.transactor(
+      jdbcUrl = sys.env.getOrElse(
+        "DB_URL",
+        "jdbc:postgresql://localhost:5432/manga_db"
+      ),
+      username = sys.env.getOrElse("DB_USER", "postgres"),
+      password = sys.env("DB_PASSWORD")
+    ).use { xa =>
       EmberServerBuilder
         .default[IO]
         .withHost(ipv4"127.0.0.1")
