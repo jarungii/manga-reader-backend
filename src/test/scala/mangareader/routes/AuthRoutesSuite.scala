@@ -1,15 +1,17 @@
 package mangareader.routes
 
-import cats.effect.{IO, ParallelF}
+import cats.effect.IO
 import io.circe.Json
 import mangareader.database.TestDatabase
 import mangareader.models.UserRole
 import mangareader.security.JwtService
 import munit.CatsEffectSuite
-import org.http4s.{Method, Request, Status}
+import org.http4s.circe.CirceEntityCodec.{
+  circeEntityDecoder,
+  circeEntityEncoder
+}
 import org.http4s.implicits.*
-import org.http4s.circe.CirceEntityCodec.circeEntityEncoder
-import org.http4s.circe.CirceEntityCodec.circeEntityDecoder
+import org.http4s.{Method, Request, Status}
 
 class AuthRoutesSuite extends CatsEffectSuite {
   private val jwtSecret =
