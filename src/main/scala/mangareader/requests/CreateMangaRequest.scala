@@ -11,6 +11,7 @@ object CreateMangaRequest {
 
   def validate(request: CreateMangaRequest): Either[String, CreateMangaRequest] = {
     if (request.title.trim.isEmpty) Left("Title cannot be empty")
-    else Right(request.copy(title = request.title.trim))
+    else Right(request.copy(title = request.title.trim, description =
+      request.description.map(_.trim).filter(_.nonEmpty)))
   }
 }
